@@ -225,6 +225,19 @@ def daily_summary(user_info):
     return f"{name}：{_summarize_user(name, posts)}"
 
 
+# ============ 持仓字段规范（2026-12-08 起，人工端与 CI 同一套）============
+CATEGORY_ENUM = ("红利底仓", "冰雪", "电影", "传媒", "游戏", "探针",
+                 "华为链", "次新", "打野", "场内QDII", "场外QDII", "场外债基", "场外美债")
+
+POSITION_RULES = """
+【持仓字段维护硬规则（2026-12-08 起，与人工端同一套，务必遵守）】
+① 状态 status 只能三选一：持有 / 当日买入 / 当日卖出；禁止在状态里写理由、长句或流水账。
+② 类型 category 只能从枚举里选一个：红利底仓 / 冰雪 / 电影 / 传媒 / 游戏 / 探针 / 华为链 / 次新 / 打野 / 场内QDII / 场外QDII / 场外债基 / 场外美债。
+③ 提及 mentions 只保留最近 3 个交易日的原话（每条≤60字），过期必须删除；不要写成叙事或合并成一段。
+④ 不得改写已有持仓的 status/category，除非今日发言明确给出买入/卖出；详细依据只写进 evidence/note，不要写进 status。
+⑤ 卖出后该标的当日仍保留一行，status=当日卖出；次日起自动移出。
+"""
+
 # ============ 持仓 / 昵称研判（补回雪球已删的逻辑）============
 def analyze_positions_and_nicknames(posts, nickname_map, positions):
     """扫描今日发言，研判持仓变动 + 新昵称映射 + 新昵称规律。
@@ -263,11 +276,12 @@ def analyze_positions_and_nicknames(posts, nickname_map, positions):
                  "依据（evidence）之外；判定持仓与昵称一律只以【今日发言】为事实来源。\n"
                  + profile if profile else "")
               + ("\n\n" + INVALID_HINTS if INVALID_HINTS else ""))
+    system += POSITION_RULES
     user = (f"现有昵称映射：\n{nick_lines}\n\n现有持仓：\n{pos_lines}\n\n"
             f"今日发言：\n{text_blob}\n\n"
             f"请输出 JSON：\n"
             f'{{'
-            f'"new_positions": [{{"name":"标的名","code":"代码(可空)","action":"买入/加仓/持有/观察","evidence":"原话依据"}}],'
+            f'"new_positions": [{{"name":"标的名","code":"代码(可空)","status":"持有/当日买入/当日卖出","category":"类型枚举之一","mention":"今日原话≤40字","evidence":"原话依据"}}],'
             f'"new_nicknames": {{"昵称":"真实标的或基金经理"}},'
             f'"new_rules": [{{"type":"规律类别","rule":"规律描述","examples":"示例","evidence":"今日发言依据"}}],'
             f'"mentions": {{"标的名": 提及次数}}'
@@ -339,6 +353,7 @@ def build_daily_overview(posts, nickname_map, positions):
                  "上述字段一律只以【今日发言】为唯一事实来源。\n"
                  + profile if profile else "")
               + ("\n\n" + INVALID_HINTS if INVALID_HINTS else ""))
+    system += POSITION_RULES
     user = (f"现有持仓：\n{pos_lines}\n\n现有昵称映射：\n{nick_lines}\n\n"
             f"今日发言：\n{text_blob}\n\n"
             f"请输出 JSON（6 个字段）：\n"
@@ -348,7 +363,7 @@ def build_daily_overview(posts, nickname_map, positions):
             f'禁止使用任何未在今日发言中出现的信息；禁止复用历史表述与画像内容。'
             f'若今日发言不足以支撑整体市场判断，如实写「今日发言未涉及整体市场判断」，'
             f'不得编造、不得以画像内容填充。",'
-            f'"today_actions": "今日操作（Markdown 表格：| 操作 | 标的 | 详情 |，操作列用 ✅/⏭️/❌ 标注）",'
+            f'"today_actions": "今日操作（Markdown 表格：| 操作 | 标的 | 详情 |；操作列只能三选一：✅买入 / ⏭️持有 / ❌卖出；详情≤25字，只写价位/数量/理由关键词，不写叙事）",'
             f'"discussion_topics": "今日议题（Markdown 表格：| 议题 | 态度 | 核心观点 | 关键引用 |；态度用 📈看多/📉看空/➡️中性/💬讨论 标注；核心观点为楼主对该议题的看法一句话；关键引用为1-2条发言原话，每条≤25字）",'
             f'"favored_sectors": "看好板块/方向（无序列表 - **板块**：理由；仅列今日发言中确有依据者，不得沿用历史观点）",'
             f'"risk_warnings": "风险提示（无序列表 - 「原文」——解读）",'
