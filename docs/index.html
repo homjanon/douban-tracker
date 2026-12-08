@@ -85,10 +85,10 @@ function render(d) {
       ['标的','状态','类型','现价','提及'],
       ...d.positions.positions.map(p => [
         {text: p.name},
-        {text: p.action},
-        {text: p.category},
+        {text: posStatus(p)},
+        {text: p.category || '其他'},
         priceCell(p.current_price||'暂无'),           // {text, cls} 对象 → 特殊列（涨跌上色）
-        {text: mentionCell(p.first_seen, p.last_note, p.cost_price)}
+        {text: mentionCellV2(p)}
       ])
     ]) + '</div>';
   }
@@ -324,6 +324,26 @@ function _isStaleMd(mm, dd) {
   else if (monthDiff > 0) realDiff = monthDiff * 30 + dayDiff;  // 近似
   else realDiff = -(monthDiff * 30) + dayDiff;
   return realDiff > 5;
+}
+
+// ===== 持仓三列规范（2026-12-08 起，与 CI/人工同一套规则）=====
+// 状态只有三种：持有 / 当日买入 / 当日卖出
+const POS_STATUS = ['持有','当日买入','当日卖出'];
+function posStatus(p) {
+  const s = String((p && p.status) || '').trim();
+  if (POS_STATUS.includes(s)) return s;
+  const a = String((p && p.action) || '');
+  if (/卖出|清仓|割肉/.test(a)) return '当日卖出';
+  if (/买入|加仓|买回|回补/.test(a)) return '当日买入';
+  return '持有';
+}
+// 提及：只展示 mentions（最近 3 个交易日原话）；缺失时回退旧口径
+function mentionCellV2(p) {
+  const ms = Array.isArray(p && p.mentions) ? p.mentions.filter(m => m && (m.t || m.d)) : [];
+  if (ms.length) {
+    return ms.slice(0,3).map(m => (m.d ? m.d + ' ' : '') + (m.t || '')).join('；') || '暂无';
+  }
+  return mentionCell(p && p.first_seen, p && p.last_note, p && p.cost_price);
 }
 
 // 提及单元格：日期 MM-DD/YYYY-MM-DD→M.D + 当日动态 + 约xx成本，返回纯文本
