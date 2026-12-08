@@ -368,6 +368,46 @@ def _apply_cost_mentions(st, overview, today):
     return changes, bool(changes)
 
 
+MENTION_KEEP_DAYS = 3
+
+# 持仓三列规范（2026-12-08 起）：status ∈ 持有/当日买入/当日卖出；category 用固定枚举；
+# mentions 只保留最近 MENTION_KEEP_DAYS 个交易日的原话（防止流水账膨胀，人工端同规则）。
+CATEGORY_ENUM = ("红利底仓", "冰雪", "电影", "传媒", "游戏", "探针",
+                 "华为链", "次新", "打野", "场内QDII", "场外QDII", "场外债基", "场外美债")
+
+
+def _trim_mentions(p):
+    ms = p.get("mentions") or []
+    seen, out = [], []
+    for m in ms:
+        d = (m or {}).get("d")
+        if d not in seen:
+            seen.append(d)
+        if len(seen) <= MENTION_KEEP_DAYS:
+            out.append(m)
+    p["mentions"] = out[:12]
+
+
+def _push_mention(p, d, text):
+    t = (text or "").strip()
+    if not t:
+        return
+    if len(t) > 60:
+        t = t[:60]
+    ms = p.setdefault("mentions", [])
+    if ms and ms[0].get("d") == d:
+        if t not in (ms[0].get("t") or ""):
+            ms[0]["t"] = ((ms[0].get("t") or "") + "；" + t)[:120]
+    else:
+        ms.insert(0, {"d": d, "t": t})
+    _trim_mentions(p)
+
+
+def _norm_category(c):
+    c = (c or "").strip()
+    return c if c in CATEGORY_ENUM else (c or "")
+
+
 def apply_position_updates(st, overview, today):
     """依据今日操作表更新 state.positions。返回 (changes, blocked) 供审计。
 
@@ -400,9 +440,10 @@ def apply_position_updates(st, overview, today):
                     changes.append(f"🚫 拒增（非标的/策略词）：{r['target']}")
                     continue
                 pos_list.append({
-                    "name": r["target"], "code": "", "action": "买入",
+                    "name": r["target"], "code": "", "action": "买入", "status": "当日买入",
                     "category": "", "cost_price": "暂无", "market_value": "暂无",
                     "note": r["detail"], "last_note": r["detail"],
+                    "mentions": [{"d": today_md, "t": r["detail"][:60]}],
                     "first_seen": today_md,
                 })
                 changes.append(f"➕ 新增持仓：{r['target']}（依据：{r['detail'][:40]}）")
@@ -410,30 +451,39 @@ def apply_position_updates(st, overview, today):
                 p = pos_list[idx]
                 if p.get("first_seen") == today_md:
                     p["action"] = "买入"
+                    p["status"] = "当日买入"
                     p["last_note"] = r["detail"]
+                    _push_mention(p, today_md, r["detail"])
                     changes.append(f"🔄 更新买入（今日建仓）：{p['name']}")
                 else:
                     p["action"] = "持有"
+                    p["status"] = "持有"
                     p["last_note"] = r["detail"]
+                    _push_mention(p, today_md, r["detail"])
                     changes.append(f"🔄 转入持有（历史建仓）：{p['name']}")
         elif r["action"] == "卖出":
             if idx is not None:
                 p = pos_list[idx]
                 if p.get("action") == "卖出":
                     p["last_note"] = r["detail"]
+                    _push_mention(p, today_md, r["detail"])
                     changes.append(f"⚠️ 再次确认卖出（待移出）：{p['name']}")
                 else:
                     p["action"] = "卖出"
+                    p["status"] = "当日卖出"
                     p["sell_date"] = today_md
                     p["last_note"] = r["detail"]
+                    _push_mention(p, today_md, r["detail"])
                     changes.append(f"⚠️ 标记卖出（待次日移出）：{p['name']}")
             # 若 state 无此标的，卖出信号无对应持仓，忽略
         elif r["action"] == "持有":
             if idx is not None:
                 p = pos_list[idx]
                 p["last_note"] = r["detail"]
+                _push_mention(p, today_md, r["detail"])
                 if p.get("action") == "卖出":
                     p["action"] = "持有"
+                    p["status"] = "持有"
                     p.pop("sell_date", None)
                     changes.append(f"♻️ 恢复持有（卖出信号撤销）：{p['name']}")
 
@@ -455,6 +505,12 @@ def apply_position_updates(st, overview, today):
         else:
             survivors.append(p)
     pos_list[:] = survivors
+
+    # 提及过期清理（最近 3 个交易日以外一律删除；每日执行）
+    for p in pos_list:
+        _trim_mentions(p)
+        if p.get("category"):
+            p["category"] = _norm_category(p["category"])
 
     # 成本价明确提及自动填充（仅绑定已命中持仓标的、仅当原值缺失）
     cost_changes, _ = _apply_cost_mentions(st, overview, today)
