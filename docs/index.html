@@ -105,13 +105,16 @@ function render(d) {
            ['标的','口径','买入','卖出/现价','收益','证据','依据'],
            ...pn.map(r => {
              const v = r.pnl_pct;
-             const pct = (v == null) ? '暂无' : (v > 0 ? '+' : '') + v + '%';
+             // 2026-12-10：合并行（一标的多笔）的收益是文本，原样展示不上色；数值行仍按正负上色
+             let pct = '暂无', pcls = '';
+             if (v != null && typeof v === 'number') { pct = (v > 0 ? '+' : '') + v + '%'; pcls = (v < 0 ? 'neg' : 'pos'); }
+             else if (v != null) { pct = String(v); }
              return [
                {text: r.name + (r.code ? '（' + r.code + '）' : '')},
                {text: r.kind || ''},
                {text: pnlSide(r.entry_price, r.entry_date)},
                {text: pnlSide(r.exit_price, r.exit_date)},
-               {text: pct, cls: (v == null) ? '' : (v < 0 ? 'neg' : 'pos')},
+               {text: pct, cls: pcls},
                {text: r.grade || ''},
                {text: r.basis || ''}
              ];
