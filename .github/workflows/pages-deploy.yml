@@ -1,0 +1,43 @@
+name: 部署站点（只发 Pages，不抓数据）
+
+# 用途：只改了 docs/ 等前端文件时，用它把站点重新发布，
+# 不必重跑整条「抓取 + LLM 分析 + 提交 state」链。
+# 数据仍由 track.yml 每天 10:00 / 14:00 / 15:30（北京时间）更新。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 组装站点（排除 data/images，图片走代理/raw，避免 artifact 过大）
+        run: |
+          mkdir -p _site
+          rsync -a --exclude='.git' --exclude='_site' --exclude='data/images' \
+            --exclude='__pycache__' --exclude='_scratch' --exclude='backup' ./ _site/
+
+      - name: 打包站点产物
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+          retention-days: 1
+
+      - name: 部署到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
