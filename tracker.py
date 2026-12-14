@@ -462,6 +462,12 @@ def apply_position_updates(st, overview, today):
                     _push_mention(p, today_md, r["detail"])
                     changes.append(f"🔄 转入持有（历史建仓）：{p['name']}")
         elif r["action"] == "卖出":
+            # 2026-12-14 代码护栏：LLM 把「挂单/条件单/盘后单/明天卖」误判成已成交卖出
+            # （12-11 晚把「大连把今天涨停单子修改为39.34回落卖出／幸福1584不变」判成卖出，次日大连/幸福被误移出）→ 这里直接忽略这类信号
+            _dt = str(r.get("detail") or "")
+            if any(k in _dt for k in ("挂单", "条件单", "盘后", "明天", "明日", "定价", "回落", "单子", "不变", "等待", "接了")):
+                changes.append(f"⏭️ 忽略卖出信号（疑似未成交的挂单/条件单）：{r['target']} | {_dt[:40]}")
+                continue
             if idx is not None:
                 p = pos_list[idx]
                 if p.get("action") == "卖出":
