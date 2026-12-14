@@ -8,6 +8,7 @@ on:
 
 permissions:
   contents: read
+  actions: read        # deploy-pages 需要列出本 run 的 artifact
   pages: write
   id-token: write
 
@@ -36,8 +37,19 @@ jobs:
           path: _site
           retention-days: 1
 
+      - name: 确认产物已上传
+        run: |
+          echo "本 run 的 artifact 列表："
+          curl -sS -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+               -H "Accept: application/vnd.github+json" \
+               "${{ github.api_url }}/repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
+            | head -c 800; echo
+
       - name: 部署到 GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+          timeout: 900000
+          error_count: 20
+          reporting_interval: 10000
