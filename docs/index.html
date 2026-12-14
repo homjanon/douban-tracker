@@ -233,9 +233,11 @@ footer .src{max-width:920px}
   main,aside{display:contents}
   .wrap > *,.wrap > main > *,.wrap > aside > *{min-width:0;width:100%}
   .card + .card{margin-top:0}
-  #fallback{order:0} .sumstrip{order:1} #acts-card{order:2} #pos-card{order:3}
-  #feed-card{order:4} #ov-card{order:5} #free-card{order:6} #hot-card{order:7} #arc-card{order:8}
+  #fallback{order:0} .sumstrip{order:1} #ov-card{order:2} #acts-card{order:3} #pos-card{order:4}
+  #feed-card{order:5} #free-card{order:6} #hot-card{order:7} #arc-card{order:8}
   footer{order:9;padding:8px 4px 0}
+  .tabs{-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent 100%);
+        mask-image:linear-gradient(90deg,#000 86%,transparent 100%)}
   .fbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:6px;padding:8px 12px}
   .fbar .cnt{display:none}
   .fbar::-webkit-scrollbar{display:none}
@@ -290,6 +292,12 @@ footer .src{max-width:920px}
       <span class="lab">一句话日报</span><span id="sum"></span>
     </div>
 
+    <section class="card" id="ov-card">
+      <div class="hd"><h2>今日总览</h2><span class="r">LLM 依当日发言整理</span></div>
+      <div class="tabs" id="tabs"></div>
+      <div class="tabpan" id="tabpan"></div>
+    </section>
+
     <section class="card" id="acts-card">
       <div class="hd"><h2>今日动作</h2><span class="n" id="acts-n">—</span>
         <span class="r" id="acts-sub">动作链</span></div>
@@ -306,12 +314,6 @@ footer .src{max-width:920px}
         <span class="cnt" id="cnt">—</span>
       </div>
       <ul class="feed" id="feed"></ul>
-    </section>
-
-    <section class="card" id="ov-card">
-      <div class="hd"><h2>今日总览</h2><span class="r">LLM 依当日发言整理</span></div>
-      <div class="tabs" id="tabs"></div>
-      <div class="tabpan" id="tabpan"></div>
     </section>
 
     <section class="card" id="arc-card">
