@@ -63,6 +63,7 @@ a{color:var(--green-d)}
 .hd .n{font-family:var(--mono);font-size:11.5px;color:var(--green-d);background:var(--green-l);
        border-radius:10px;padding:1px 7px}
 .hd .r{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.hd .r.stale{color:#9A6B12;font-weight:600}
 
 /* ---------- 一句话日报 ---------- */
 .sumstrip{display:flex;gap:12px;align-items:baseline;background:#fff;border:1px solid var(--line);
@@ -299,7 +300,7 @@ footer .src{max-width:920px}
     </section>
 
     <section class="card" id="acts-card">
-      <div class="hd"><h2>今日动作</h2><span class="n" id="acts-n">—</span>
+      <div class="hd"><h2 id="acts-h">今日动作</h2><span class="n" id="acts-n">—</span>
         <span class="r" id="acts-sub">动作链</span></div>
       <div class="acts" id="acts"></div>
     </section>
@@ -366,6 +367,15 @@ footer .src{max-width:920px}
   var ESC={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
   function esc(s){return (s==null?'':String(s)).replace(/[&<>"']/g,function(c){return ESC[c];});}
   function fmt(n){return (n==null||n==='')?'—':Number(n).toLocaleString('en-US');}
+  // "2026-12-18 20:03:19" → "12月18日 20:03"
+  function fmtTime(ft){
+    var m=String(ft||'').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/);
+    return m?((+m[2])+'月'+(+m[3])+'日 '+m[4]+':'+m[5]):(ft||'');
+  }
+  function dayKey(ft){
+    var m=String(ft||'').match(/^\d{4}-(\d{2})-(\d{2})/);
+    return m?(m[1]+m[2]):'';
+  }
 
   function inline(s){
     return esc(s).replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>')
@@ -471,9 +481,9 @@ footer .src{max-width:920px}
     var P=d.positions||{};
     S.posts=d.posts||[]; S.pos=P.positions||[];
     var ft=String(d.fetched_at||'');
-    document.getElementById('state').textContent=ft.slice(11,16)+' 更新　·　'
-      +(P.as_of?('截至 '+P.as_of.slice(5)+'　·　'):'')+fmt(d.today_count)+' 条';
-    document.getElementById('state-s').textContent=ft.slice(11,16)+' · '+fmt(d.today_count)+' 条';
+    // 顶栏只报「抓取时间 + 条数」；持仓台账日期归到右栏持仓卡（两者常不同步）
+    document.getElementById('state').textContent=fmtTime(ft)+' 更新　·　'+fmt(d.today_count)+' 条';
+    document.getElementById('state-s').textContent=(ft.slice(5,10))+' '+ft.slice(11,16)+' · '+fmt(d.today_count)+' 条';
     if(d.daily_summary){
       document.getElementById('sumstrip').style.display='';
       document.getElementById('sum').textContent=String(d.daily_summary).replace(/^[^：:]{2,14}[：:]\s*/,'');
@@ -505,8 +515,13 @@ footer .src{max-width:920px}
     var keys=Object.keys(P).filter(function(k){return /^day_actions_\d{4}$/.test(k);}).sort();
     if(!keys.length){document.getElementById('acts-card').style.display='none';return;}
     var k=keys[keys.length-1],items=P[k]||[],mmdd=k.replace('day_actions_','');
+    var staleActs=mmdd!==dayKey(d.fetched_at);
     document.getElementById('acts-n').textContent=items.length+' 条';
-    document.getElementById('acts-sub').textContent=mmdd.slice(0,2)+'-'+mmdd.slice(2)+' 动作链 · 反推台账';
+    document.getElementById('acts-h').textContent=staleActs?'最近动作':'今日动作';
+    var asub=document.getElementById('acts-sub');
+    asub.textContent=mmdd.slice(0,2)+'-'+mmdd.slice(2)+(staleActs?' 动作链 · 非今日':' 动作链 · 反推台账');
+    asub.classList.toggle('stale',staleActs);
+    asub.title=staleActs?'最近一次动作链来自 '+mmdd.slice(0,2)+'-'+mmdd.slice(2)+'；当日发言尚未反推成动作链':'';
     document.getElementById('acts').innerHTML=items.map(function(it){
       var t=String(it),m=t.match(/^(\*\*[\s\S]+?\*\*)[：:]\s*([\s\S]*)$/);
       return '<div class="act">'+(m
@@ -519,8 +534,14 @@ footer .src{max-width:920px}
     var t=document.getElementById('pos');
     var buys=S.pos.filter(function(p){return p.status==='当日买入';}).length;
     var sells=S.pos.filter(function(p){return p.status==='当日卖出';}).length;
+    var P=(D&&D.positions)||{};
+    var asOf=String(P.as_of||'');
+    var psub=document.getElementById('pos-sub');
+    var stalePos=!!asOf&&dayKey(asOf)!==dayKey(D&&D.fetched_at);
     document.getElementById('pos-n').textContent=S.pos.length+' 只';
-    document.getElementById('pos-sub').textContent='买 '+buys+' · 卖 '+sells;
+    psub.textContent='买 '+buys+' · 卖 '+sells+(asOf?(' · 截至 '+asOf.slice(5)):'');
+    psub.classList.toggle('stale',stalePos);
+    psub.title=stalePos?('持仓台账最后修订 '+asOf+'；之后 CI 只刷新现价，状态/类型/提及未重算'):'';
     var h='<thead><tr><th>标的</th><th class="r">现价</th></tr></thead><tbody>';
     S.pos.forEach(function(p,i){
       var pr=price(p.current_price);
