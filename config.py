@@ -1,8 +1,8 @@
 """配置：从环境变量读取，缺失时用默认值。
 
-LLM 后端优先级（DeepSeek V4.1 Flash 抢一级 + V4 Flash 回落 + Agnes 3.0 + Gemini 3 Flash 兜底）：
-  1) 商汤 DeepSeek V4.1 Flash（deepseek-flash，复用 SENSENOVA_API_KEY）—— 一级（新模型，全局限流紧，带退避重试）
-  2) 商汤 DeepSeek V4 Flash（deepseek-v4-flash，同 Key 同平台）—— 二级回落（实测稳定 200）
+LLM 后端优先级（SenseNova 6.9 Flash 抢一级 + 6.8 Flash Lite 回落 + Agnes 3.0 + Gemini 3 Flash 兜底）：
+  1) 商汤 SenseNova 6.9 Flash（sensenova-6.9-flash，复用 SENSENOVA_API_KEY）—— 一级（带退避重试）
+  2) 商汤 SenseNova 6.8 Flash Lite（sensenova-6.8-flash-lite，同 Key 同平台）—— 二级回落（同日实测 200）
   3) Agnes AI agnes-3.0-flash —— 免费多模态，三级
   4) Google Gemini 3 Flash（gemini-3-flash-preview，GEMINI_API_KEY）—— 免费，兜底
 
@@ -26,32 +26,32 @@ SCRAPE_MODE = os.getenv("SCRAPE_MODE", "topic").strip().lower()
 
 HEADLESS = os.getenv("HEADLESS", "false").lower() != "false"
 
-# ============ LLM 后端（V4.1 Flash 抢一级 + V4 Flash 回落 + Agnes 3.0 + Gemini 3 Flash 兜底）============
+# ============ LLM 后端（SenseNova 6.9 Flash 抢一级 + 6.8 Flash Lite 回落 + Agnes 3.0 + Gemini 3 Flash 兜底）============
 BACKENDS = [
     {
-        # ① 一级：商汤 DeepSeek V4.1 Flash（复用 SENSENOVA_API_KEY，同商汤平台），参考 qiugecaozuo 仓 call_llm.py
-        #  Model ID 是 `deepseek-flash`（不带版本号），官方文档对应「DeepSeek V4.1 Flash」；
-        #    旧版 V4 Flash 的 ID 仍是 `deepseek-v4-flash`，两个模型在商汤平台并存。
-        #  reasoning_effort=low 轻思考（实测 12s→2.6s 且 content 稳定非空）+ max_tokens 给足
-        #  思考模式下 temperature/presence_penalty/frequency_penalty 不生效（官方文档），
-        #    analyzer._post 的 temperature=0.3 是兼容多家后端的空转参数；max_tokens 与思考链共用配额。
-        #  ⚠️ 2026-10-20 实测：该新模型全局限流池极小（8 次仅 1 次 200，余为 429 RPM/TPM/rps exhausted），
-        #    故 analyzer._post 对它做退避重试，失败即落到 ② 同平台旧模型，不再掉到第三方后端。
-        "name": "deepseek-flash",
+        # ① 一级：商汤 SenseNova 6.9 Flash（复用 SENSENOVA_API_KEY，同商汤平台）
+        #  2026-12-23：原 DeepSeek V4.1 Flash（deepseek-flash）换为 SenseNova 6.9 Flash（sensenova-6.9-flash）。
+        #  reasoning_effort=low 轻思考 + max_tokens 给足；思考模式下 temperature/presence_penalty/frequency_penalty
+        #    不生效（沿用商汤口径），analyzer._post 的 temperature=0.3 是兼容多家后端的空转参数；
+        #    max_tokens 与思考链共用配额（真实 Key 实测 reasoning_tokens>0、content 正常）。
+        #  retry=2：429/5xx 指数退避重试（analyzer._RETRY_DELAYS），失败即落到 ② 同平台 lite，不再掉到第三方后端。
+        #    （历史：2026-10-20 实测原 deepseek-flash 全局限流池极小，8 次仅 1 次 200 → 故配 retry）
+        "name": "sensenova-6.9-flash",
         "base_url": os.getenv("SENSENOVA_BASE_URL", "https://token.sensenova.cn/v1"),
         "api_key": os.getenv("SENSENOVA_API_KEY", ""),
-        "model": os.getenv("DEEPSEEK_MODEL", "deepseek-flash"),
+        "model": os.getenv("SENSENOVA_MODEL", "sensenova-6.9-flash"),
         "timeout": int(os.getenv("SENSENOVA_TIMEOUT", "120")),
         "max_tokens": 12000,
         "extra": {"reasoning_effort": "low"},
         "retry": 2,        # 429/5xx 额外重试次数（指数退避，见 analyzer._RETRY_DELAYS）
     },
     {
-        # ② 二级：商汤 DeepSeek V4 Flash —— 与①同 Key 同端点，仅模型 ID 不同；①被限流时用它兜住主力档位
-        "name": "deepseek-v4-flash",
+        # ② 二级：商汤 SenseNova 6.8 Flash Lite —— 与①同 Key 同端点，仅模型 ID 不同；①被限流/失败时用它兜住主力档位
+        #  2026-12-23：原 DeepSeek V4 Flash（deepseek-v4-flash）换为 SenseNova 6.8 Flash Lite（sensenova-6.8-flash-lite）
+        "name": "sensenova-6.8-flash-lite",
         "base_url": os.getenv("SENSENOVA_BASE_URL", "https://token.sensenova.cn/v1"),
         "api_key": os.getenv("SENSENOVA_API_KEY", ""),
-        "model": os.getenv("DEEPSEEK_LEGACY_MODEL", "deepseek-v4-flash"),
+        "model": os.getenv("SENSENOVA_FALLBACK_MODEL", "sensenova-6.8-flash-lite"),
         "timeout": int(os.getenv("SENSENOVA_TIMEOUT", "120")),
         "max_tokens": 12000,
         "extra": {"reasoning_effort": "low"},
