@@ -186,13 +186,13 @@ Actions 每日产出的 `reports/YYYY-MM-DD.md` 与 Pages 看板（`docs/index.h
 
 
 
-### LLM 四级后端（V4.1 Flash 抢一级 + V4 Flash 回落 + Agnes 3.0 + Gemini 3 Flash 兜底）
+### LLM 四级后端（SenseNova 6.9 Flash 抢一级 + 6.8 Flash Lite 回落 + Agnes 3.0 + Gemini 3 Flash 兜底）
 
 按顺序尝试，首个有 key 且成功即生效；**每日 3 次 LLM 调用**（摘要 / 持仓昵称研判 / 今日总览+画像修订合并，2026-08-20 优化，原先 4 次）：
 
-1. **商汤 DeepSeek V4.1 Flash** `deepseek-flash`（复用 `SENSENOVA_API_KEY`，商汤平台，一级；`reasoning_effort=low` 轻思考 + `max_tokens=12000`；该新模型**全局共享速率池极小**，故配 `retry=2` 指数退避，见下方 2026-10-20 变更记录）
+1. **商汤 SenseNova 6.9 Flash** `sensenova-6.9-flash`（复用 `SENSENOVA_API_KEY`，商汤平台，一级；`reasoning_effort=low` + `max_tokens=12000`；带 `retry=2` 指数退避，见下方 2026-12-23 变更记录）
 
-2. **商汤 DeepSeek V4 Flash** `deepseek-v4-flash`（**同 Key、同端点，仅模型 ID 不同**，一级被限流时在此住下，不再外溢到第三方；实测同参数 3/3 全 200）
+2. **商汤 SenseNova 6.8 Flash Lite** `sensenova-6.8-flash-lite`（**同 Key、同端点，仅模型 ID 不同**，一级被限流/失败时在此住下，不再外溢到第三方；同日实测同参数 200）
 
 3. **Agnes AI** `agnes-3.0-flash`（免费多模态，三级）
 
@@ -269,6 +269,18 @@ Actions 每日产出的 `reports/YYYY-MM-DD.md` 与 Pages 看板（`docs/index.h
 >   · 单次抢中率仍偏低（本次 2/3、前节采样 1/8），说明该模型限流是**全局池、随时段波动**；若日后连续多日 `llm_backend` 都是 `deepseek-v4-flash`，说明新模型持续抢不到，可把①②顺序对调（改 `config.py` 里两个块的位置即可，不必动代码）。
 >   · `py_compile` 通过；`import config` 断言 `BACKENDS` 4 项、顺序、`retry` 字段与①②共用 Key/端点均正确。
 
+> **模型链变更记录（2026-12-23）—— 商汤平台换代为 SenseNova：V4.1 Flash → 6.9 Flash、V4 Flash → 6.8 Flash Lite**：
+>
+> **变更后拓扑**：`sensenova-6.9-flash`（① 一级，`retry=2`）→ `sensenova-6.8-flash-lite`（② 二级，同平台回落）→ `agnes-3.0-flash`（③ 三级）→ `gemini-3-flash-preview`（④ 兜底）
+>
+> - **改了什么**：① `deepseek-flash` → **`sensenova-6.9-flash`**；② `deepseek-v4-flash` → **`sensenova-6.8-flash-lite`**。两者仍在同一商汤端点、同一 `SENSENOVA_API_KEY`，只是模型 ID（与 `name`）不同；`reasoning_effort=low`、`max_tokens=12000`、`temperature=0.3`、`retry=2`（仅①）原样保留。
+> - **Model ID 实测核对**：`GET /v1/models` 当前返回 7 个：`sensenova-6.9-flash`、`sensenova-6.8-flash-lite`、`sensenova-6.8-flash`、`sensenova-u1.6-lite`、`kimi-k3`、`glm-5.3`、`deepseek-flash`（旧 ID 仍在表内，填错不会报错、只会静默跑旧模型 —— 同 10-20 的坑，改完务必看 `llm_backend`）。
+> - **真实 Key 实测（2026-12-23，与仓库同参数 `reasoning_effort=low` + `max_tokens=12000` + `temperature=0.3`）**：`sensenova-6.9-flash` 200（2.5s / 2.3s / 1.8s）、`sensenova-6.8-flash-lite` 200（冷启动一次 30.6s，复测 1.2s / 1.4s）；两者 `finish_reason=stop`、`content` 正常、`usage.completion_tokens_details.reasoning_tokens>0`（低档思考仍开，`reasoning_effort=low` 未报错）。JSON 指令下两者均返回纯 JSON（lite 偶尔带前置空白，本仓有 JSON 提取兜底）。
+> - **环境变量改名**（旧名作废、不留兼容）：`DEEPSEEK_MODEL` → **`SENSENOVA_MODEL`**（默认 `sensenova-6.9-flash`）；`DEEPSEEK_LEGACY_MODEL` → **`SENSENOVA_FALLBACK_MODEL`**（默认 `sensenova-6.8-flash-lite`）。CI workflow 只注入 `SENSENOVA_API_KEY`、未设这两个变量 → 默认值生效，**无需改 Secrets**；本地 `.env` 若写过旧名请删掉或改名。
+> - **同步范围**：`config.py`（docstring、段注释、①② 的 `name`/`model` 默认值与 env 名）、`analyzer.py`（头部 docstring、退避注释）、`.env.example`、本文件（本章节标题 / 后端列表 / Secrets 表 / 本记录；文件树里 config.py 的「三级」顺手改「四级」）。
+> - **历史记录保持原样**：上方 09-17 / 10-01 / 10-20 记录里的 `deepseek-*` 属故障溯源留痕，不改写。
+> - **验证**：`py_compile`（config / analyzer）；`import config` 断言 `BACKENDS` 4 项、顺序 `sensenova-6.9-flash` → `sensenova-6.8-flash-lite` → `agnes-3.0-flash` → `gemini-3-flash-preview`，① `retry=2` / `max_tokens=12000` / `extra={"reasoning_effort":"low"}`、② 无 `retry` 且与①共用 Key/端点。**首次 CI 运行后**看 `data/latest.json` 的 `llm_backend`：应为 `sensenova-6.9-flash`（若是 `sensenova-6.8-flash-lite` = ①被限流降级；若是 `agnes-3.0-flash` = ①②都失败，查 Key/模型权限）。
+
 > **故障追溯能力新增（2026-09-17）**：产物 `latest.json` 新增 **`llm_backend`** 字段，记录本轮**实际生效的后端名**（如 `deepseek-flash`）；若三个后端全失败、已回退摘录，该字段为 `null`。
 
 > 增设原因：`BACKENDS[].name` 原先**只用于日志打印、不落库**，导致 `2026-08-26` / `09-13` / `09-16` 三次「今日总览 5 区块全空」故障时**无法从产物反查是哪家模型挂的**，只能靠「全部后端全挂才可能全空」反推。现可直接查该字段定位。
@@ -304,7 +316,7 @@ douban-tracker/
 
 ├── .github/workflows/track.yml   # 由 Cloudflare qdii-dispatch 触发（工作日 11:00/20:00 · 周末 20:00 · 无 schedule）
 
-├── config.py                     # 三级 LLM 后端 + 双模式抓取配置（SCRAPE_MODE / 两套 URL）
+├── config.py                     # 四级 LLM 后端 + 双模式抓取配置（SCRAPE_MODE / 两套 URL）
 
 ├── scraper.py                    # 豆瓣 HTTP+cookie 抓取（无 Playwright/WAF）
 
@@ -354,7 +366,7 @@ douban-tracker/
 | `DOUBAN_GROUP_URLS` | 追踪的豆瓣小组 URL，逗号分隔（group 模式；topic 模式可留空） |
 | `DOUBAN_TARGET_USER` | 楼主昵称（两种模式共用，用于过滤发言） |
 | `SCRAPE_MODE` | `topic`（默认/开启）或 `group`（切回旧模式） |
-| `SENSENOVA_API_KEY` | 商汤平台 key，**一级（V4.1 Flash）与二级（V4 Flash）共用** |
+| `SENSENOVA_API_KEY` | 商汤平台 key，**一级（SenseNova 6.9 Flash）与二级（6.8 Flash Lite）共用** |
 | `AGNES_API_KEY` | 二级后端 key（agnes-3.0-flash） |
 | `GEMINI_API_KEY` | 兜底后端 key（gemini-3-flash-preview） |
 | `KEEP_IMG_DAYS` | 图片保留天数（默认 `30`；发言图片按日期分目录，过期自动清理） |
