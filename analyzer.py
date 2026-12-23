@@ -1,7 +1,7 @@
 """研判层：LLM 三级后端 + 鲁棒提取 + 中性归纳 + 持仓/昵称判断。
 
-后端优先级（商汤 DeepSeek V4.1 Flash 抢一级 + V4 Flash 回落 + Agnes 3.0 + Gemini 3 Flash 兜底）：
-  deepseek-flash → deepseek-v4-flash → agnes-3.0-flash → gemini-3-flash-preview
+后端优先级（商汤 SenseNova 6.9 Flash 抢一级 + 6.8 Flash Lite 回落 + Agnes 3.0 + Gemini 3 Flash 兜底）：
+  sensenova-6.9-flash → sensenova-6.8-flash-lite → agnes-3.0-flash → gemini-3-flash-preview
 首个有 key 且调用成功即生效；全部失败回退发言摘录。
 
 与 xueqiu-tracker 的差异：
@@ -81,7 +81,7 @@ INVALID_HINTS = (
 
 # ============ 通用 LLM 调用 ============
 # 429/5xx 退避间隔（秒）。重试次数由 BACKENDS[].retry 指定（默认 0=不重试），
-# 只给"全局限流池极小的新模型"配（见 config 里 deepseek-flash 的实测注记）。
+# 只给"全局限流池极小的新模型"配（见 config 里 sensenova-6.9-flash 的注记）。
 _RETRY_DELAYS = [1.5, 4.0]
 
 
