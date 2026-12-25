@@ -56,7 +56,7 @@ a{color:var(--green-d)}
       display:grid;grid-template-columns:minmax(0,1fr) 392px;gap:16px;align-items:start}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:10px}
 .card + .card{margin-top:14px}
-#feed-card,#ov-card,#acts-card,#arc-card,#pos-card,#free-card,#hot-card{scroll-margin-top:calc(var(--topH,58px) + 10px)}
+#feed-card,#ov-card,#arc-card,#pos-card,#free-card,#hot-card{scroll-margin-top:calc(var(--topH,58px) + 10px)}
 .hd{display:flex;align-items:center;gap:9px;padding:12px 15px;border-bottom:1px solid var(--line2)}
 .hd h2{margin:0;font-size:13.5px;font-weight:700;letter-spacing:.03em;display:flex;align-items:center;gap:7px}
 .hd h2::before{content:"";width:3px;height:13px;border-radius:2px;background:var(--green)}
@@ -71,16 +71,6 @@ a{color:var(--green-d)}
       font-size:13.5px;line-height:1.75;color:var(--ink2)}
 .sumstrip .lab{flex:none;font-size:12px;letter-spacing:.1em;color:var(--green-d);font-weight:700}
 
-/* ---------- 今日动作 ---------- */
-.acts{padding:2px 15px 10px}
-.act{display:grid;grid-template-columns:12px 1fr;gap:0 9px;padding:5px 0;
-     border-top:1px dashed var(--line2)}
-.act:first-child{border-top:0}
-.act::before{content:"";width:6px;height:6px;border-radius:2px;background:var(--green);
-             opacity:.75;margin-top:8px}
-.act p{margin:0;font-size:14px;line-height:1.75;color:var(--ink2)}
-.act strong{color:var(--ink);font-weight:700}
-.act .k2{display:block;font-size:11.5px;letter-spacing:.08em;color:var(--green-d);margin-bottom:1px}
 .q{color:#6E6656}
 
 /* ---------- 发言流（豆瓣广播式） ---------- */
@@ -234,9 +224,9 @@ footer .src{max-width:920px}
   main,aside{display:contents}
   .wrap > *,.wrap > main > *,.wrap > aside > *{min-width:0;width:100%}
   .card + .card{margin-top:0}
-  #fallback{order:0} .sumstrip{order:1} #ov-card{order:2} #acts-card{order:3} #pos-card{order:4}
-  #feed-card{order:5} #free-card{order:6} #hot-card{order:7} #arc-card{order:8}
-  footer{order:9;padding:8px 4px 0}
+  #fallback{order:0} .sumstrip{order:1} #ov-card{order:2} #pos-card{order:3}
+  #feed-card{order:4} #free-card{order:5} #hot-card{order:6} #arc-card{order:7}
+  footer{order:8;padding:8px 4px 0}
   .tabs{-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent 100%);
         mask-image:linear-gradient(90deg,#000 86%,transparent 100%)}
   .fbar{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;gap:6px;padding:8px 12px}
@@ -250,7 +240,6 @@ footer .src{max-width:920px}
   .ovrow{grid-template-columns:1fr}
   .tabpan{padding:14px 14px 18px}
   .hd{padding:11px 13px}
-  .acts{padding:2px 13px 8px}
   .pos-tbl td{padding:7px 12px}
   .pos-tbl th{padding:6px 12px}
   .free-row{padding:8px 13px}
@@ -297,12 +286,6 @@ footer .src{max-width:920px}
       <div class="hd"><h2>今日总览</h2><span class="r">LLM 依当日发言整理</span></div>
       <div class="tabs" id="tabs"></div>
       <div class="tabpan" id="tabpan"></div>
-    </section>
-
-    <section class="card" id="acts-card">
-      <div class="hd"><h2 id="acts-h">今日动作</h2><span class="n" id="acts-n">—</span>
-        <span class="r" id="acts-sub">动作链</span></div>
-      <div class="acts" id="acts"></div>
     </section>
 
     <section class="card" id="feed-card">
@@ -491,7 +474,6 @@ footer .src{max-width:920px}
     if(d.showing_fallback){
       document.getElementById('fallback').innerHTML='<div class="notice">本次无新增发言，以下为近期发言兜底展示。</div>';
     }
-    renderActs(d,P);
     buildMatchers();
     S.items=S.posts.map(function(p){return {p:p,a:analyze(p)};});
     renderPos();
@@ -509,25 +491,6 @@ footer .src{max-width:920px}
     document.getElementById('f-llm').textContent=d.llm_backend?('模型 '+d.llm_backend):'';
     document.getElementById('f-src').innerHTML=(P.source?esc(P.source)+'<br>':'')
       +(P.note?esc(P.note)+'<br>':'')+(P.retention_policy?esc(P.retention_policy):'');
-  }
-
-  function renderActs(d,P){
-    var keys=Object.keys(P).filter(function(k){return /^day_actions_\d{4}$/.test(k);}).sort();
-    if(!keys.length){document.getElementById('acts-card').style.display='none';return;}
-    var k=keys[keys.length-1],items=P[k]||[],mmdd=k.replace('day_actions_','');
-    var staleActs=mmdd!==dayKey(d.fetched_at);
-    document.getElementById('acts-n').textContent=items.length+' 条';
-    document.getElementById('acts-h').textContent=staleActs?'最近动作':'今日动作';
-    var asub=document.getElementById('acts-sub');
-    asub.textContent=mmdd.slice(0,2)+'-'+mmdd.slice(2)+(staleActs?' 动作链 · 非今日':' 动作链 · 反推台账');
-    asub.classList.toggle('stale',staleActs);
-    asub.title=staleActs?'最近一次动作链来自 '+mmdd.slice(0,2)+'-'+mmdd.slice(2)+'；当日发言尚未反推成动作链':'';
-    document.getElementById('acts').innerHTML=items.map(function(it){
-      var t=String(it),m=t.match(/^(\*\*[\s\S]+?\*\*)[：:]\s*([\s\S]*)$/);
-      return '<div class="act">'+(m
-        ? '<div><span class="k2">'+inline(m[1].replace(/\*\*/g,''))+'</span><p>'+inline(m[2])+'</p></div>'
-        : '<div><p>'+inline(t)+'</p></div>')+'</div>';
-    }).join('');
   }
 
   function renderPos(){
