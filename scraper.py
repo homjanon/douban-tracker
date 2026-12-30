@@ -6,6 +6,7 @@
   3. parse_reply_blocks: 从 reply-doc 抽目标用户发言 + 图片 + 引用 + 时间
   4. normalize        : 去重 + 结构标准化（对齐 xueqiu-tracker.normalize）
 """
+import base64
 import re
 import time
 import datetime
@@ -225,7 +226,15 @@ def find_latest_topic(statuses_url, target_user):
     if not aid:
         print("  ❌ 未解析到话题 id")
         return None
-    return {'aid': aid, 'uid': uid, 'title': title,
+    # 2026-12-28 起 comments 接口强制要求 _spm_id（缺则 403 need spam_id）：
+    # 优先取广播页话题链接里的 _spm_id，取不到则用 base64(uid) 兜底
+    m_spm = re.search(r'_spm_id=([A-Za-z0-9_-]+)', r.text)
+    spm_id = m_spm.group(1) if m_spm else ''
+    if not spm_id and uid:
+        spm_id = base64.b64encode(uid.encode()).decode().rstrip('=')
+    if not spm_id:
+        print("  ⚠️ 未取到 _spm_id（uid 为空），评论接口可能 403")
+    return {'aid': aid, 'uid': uid, 'title': title, 'spm_id': spm_id,
             'url': f"https://www.douban.com/topic/{aid}/"}
 
 
@@ -238,6 +247,7 @@ def fetch_topic_comments(topic, target_user):
     """
     aid = topic['aid']
     uid = topic.get('uid', '')
+    spm_id = topic.get('spm_id', '')
     api = f"https://m.douban.com/rexxar/api/v2/group/topic/{aid}/comments"
     H = {'User-Agent': _MOBILE_UA, 'Cookie': DOUBAN_COOKIE,
          'Referer': f"https://m.douban.com/topic/{aid}/", 'Accept': 'application/json'}
@@ -245,11 +255,16 @@ def fetch_topic_comments(topic, target_user):
     MAX_PAGES = 200  # 安全上限：防止接口异常导致死循环
     while pages < MAX_PAGES:
         pages += 1
-        rr = SESSION.get(api, params={'start': start, 'count': 100,
-                           'status': 'open', 'order_by': 'create_time'},
-                           headers=H, timeout=20, verify=False)
+        params = {'start': start, 'count': 100,
+                  'status': 'open', 'order_by': 'create_time'}
+        if spm_id:
+            params['_spm_id'] = spm_id
+        rr = SESSION.get(api, params=params, headers=H, timeout=20, verify=False)
         if rr.status_code != 200 or 'json' not in rr.headers.get('content-type', ''):
             print(f"  ⚠️ API {rr.status_code} / sec风控={ 'sec.douban.com' in getattr(rr,'url','') }")
+            if rr.status_code == 403:
+                # 403（如 need spam_id）不再静默返回空列表，直接失败让 CI 报警
+                raise RuntimeError(f"豆瓣评论接口 403: {rr.text[:200]}")
             break
         cm = rr.json().get('comments') or []
         if not cm:
